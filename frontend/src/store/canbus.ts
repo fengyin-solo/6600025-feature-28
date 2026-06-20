@@ -52,6 +52,50 @@ export const useCanBusStore = defineStore('canbus', () => {
     return busStats.value.busLoad.toFixed(1);
   });
 
+  const sessionSummary = computed(() => {
+    const frameCount = frames.value.length;
+    const uniqueIds = new Set(frames.value.map(f => f.arbitrationId));
+    const signalCount = signals.value.size;
+    const startTime = frames.value.length > 0 ? frames.value[0].timestamp : null;
+    const endTime = frames.value.length > 0 ? frames.value[frames.value.length - 1].timestamp : null;
+    let durationSec = 0;
+    if (startTime && endTime) {
+      durationSec = Math.round((endTime - startTime) / 1000);
+    }
+
+    const idFrequency = new Map<number, number>();
+    for (const f of frames.value) {
+      idFrequency.set(f.arbitrationId, (idFrequency.get(f.arbitrationId) || 0) + 1);
+    }
+    const topIds = Array.from(idFrequency.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([id, count]) => ({ id, count }));
+
+    const signalStats: { name: string; min: number; max: number; avg: number }[] = [];
+    for (const [name, sig] of signals.value.entries()) {
+      if (sig.data.length === 0) continue;
+      const values = sig.data.map(d => d.value);
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const avg = values.reduce((a, b) => a + b, 0) / values.length;
+      signalStats.push({ name, min, max, avg });
+    }
+
+    return {
+      frameCount,
+      rxCount: busStats.value.rxCount,
+      txCount: busStats.value.txCount,
+      uniqueIdCount: uniqueIds.size,
+      signalCount,
+      durationSec,
+      startTime,
+      endTime,
+      topIds,
+      signalStats
+    };
+  });
+
   function addFrame(frame: CanFrame) {
     frames.value.push(frame);
     if (frames.value.length > 500) {
@@ -206,6 +250,7 @@ export const useCanBusStore = defineStore('canbus', () => {
     isCapturing,
     filteredFrames,
     busLoadPercent,
+    sessionSummary,
     addFrame,
     clearFrames,
     loadMockDbc,
